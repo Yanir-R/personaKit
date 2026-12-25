@@ -13,6 +13,9 @@ Thanks for helping. PersonaKit is pre-release; the design is in
 - **No duplicated logic.** Reuse an existing helper or move it to the right module.
 - **Checks must pass locally first.** `ruff check .` and `python -m coverage run -m unittest discover -s tests -t . && python -m coverage report`
   (CI fails below the coverage floor in `pyproject.toml`).
+- **Known vulnerabilities.** CI audits the runtime dependencies with pip-audit and fails on any finding
+  that is not fixed or listed, with a reason and an expiry at most 30 days out, in `security-exceptions.json`
+  (`scripts/audit_gate.py`).
 - **Small pull requests.** One change, with tests and a doc update if behavior or a privacy claim changes.
 
 ## Workflow
