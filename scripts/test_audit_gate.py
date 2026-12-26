@@ -92,7 +92,15 @@ class GateTest(unittest.TestCase):
                               exceptions=[exception("PYSEC-2026-1", "otherpkg", "2027-01-10")])
         self.assertEqual(1, code, out)
 
+    def test_an_expiry_exactly_thirty_days_out_is_accepted(self):
+        # 2027-01-24 is 30 days after TODAY: the last date the cap allows.
+        code, out = self.gate(pip=pip_report(("PYSEC-2026-1", [])),
+                              exceptions=[exception("PYSEC-2026-1", "somepkg", "2027-01-24")])
+        self.assertEqual(0, code, out)
+        self.assertIn("excepted until 2027-01-24", out)
+
     def test_an_expiry_more_than_thirty_days_out_is_refused(self):
+        # 2027-01-25 is 31 days after TODAY: one day past the cap.
         code, out = self.gate(pip=pip_report(), exceptions=[exception("X", "somepkg", "2027-01-25")])
         self.assertEqual(2, code, out)
         self.assertIn("more than 30 days", out)
