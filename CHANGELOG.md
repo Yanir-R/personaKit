@@ -14,6 +14,8 @@
 - A third extension point, `select`: once per read, after the read policy, a plugin may narrow
   the relevant servable memories to fewer. It cannot add memories or change their order, and
   never sees restricted or archived ones. It is told the name the assistant connected with.
+- `integrations/hermes/`: a memory-provider plugin for Hermes-style agents. Off until selected; it adds
+  the few memories that match each turn (unconfirmed ones too, labelled) and lets the agent suggest new ones.
 
 ## 0.2.0
 
