@@ -25,4 +25,17 @@ Off until you do step 3. The store is `$PERSONAKIT_DB`, else `~/.personakit/stor
 The agent cannot approve, restrict, hide or forget a memory. If the store is missing or broken, the turn
 goes on without memories.
 
+## Reviewing from the chat
+
+The plugin adds a `/memories` command that you type yourself. It does not go through the model, so the agent
+can never approve for you.
+
+- `/memories` shows the next 5 unreviewed memories.
+- `/memories approve all` approves every unreviewed one; `/memories approve 1 3`, `restrict 2` and `hide 2` act on numbers
+  from the list; `/memories forget 2` asks you to confirm before it deletes.
+- `/memories undo` reverses your last approve, restrict or hide.
+
+Once a day at most, and only when 3 or more memories wait, the agent is told to mention that `/memories` exists.
+The time of the last mention is kept in a small file next to the store (`store.db.nudged`).
+
 Plugins named in `PERSONAKIT_PLUGINS` (see `docs/PLUGINS.md`) apply here as they do in `personakit serve`.
