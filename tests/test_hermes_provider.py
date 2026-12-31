@@ -87,17 +87,58 @@ class ProviderTest(unittest.TestCase):
         out = json.loads(sub.handle_tool_call("personakit_propose", {"text": "You like tea.", "quote": "tea"}))
         self.assertEqual(out, {"stored": False, "reason": "not_primary_agent"})
 
-    def test_register_hands_over_a_provider(self):
-        got = []
+    def test_register_hands_over_a_provider_and_the_command(self):
+        got, commands = [], []
 
         class Ctx:
             def register_memory_provider(self, provider):
                 got.append(provider)
 
+            def register_command(self, name, handler, **kwargs):
+                commands.append((name, handler))
+
         plugin.register(Ctx())
         self.assertEqual(got[0].name, "personakit")
-        self.assertIn("unconfirmed", plugin.SYSTEM_BLOCK)
+        self.assertEqual(commands[0][0], "memories")
+        self.assertEqual(commands[0][1].__self__, got[0])
 
+    def test_register_works_when_the_agent_has_no_command_surface(self):
+        class Ctx:
+            def register_memory_provider(self, provider):
+                pass
+
+        plugin.register(Ctx())
+
+    def test_the_command_decides_for_the_owner_and_keeps_its_list(self):
+        listing = self.provider.handle_command("")
+        self.assertIn("unreviewed", listing)
+        self.assertIn("Approved 1", self.provider.handle_command("approve 1"))
+        with Store(self.db) as store:
+            states = {m.state for m in store.list()}
+        self.assertIn(State.APPROVED, states)
+
+    def test_the_command_reports_a_broken_store_instead_of_raising(self):
+        broken = plugin.PersonaKitProvider(Path(self.dir.name))
+        with self.assertLogs(plugin.logger, "WARNING"):
+            self.assertIn("not available", broken.handle_command(""))
+
+    def test_nudge_fires_once_a_day_when_enough_wait(self):
+        with Store(self.db) as store:
+            for i in range(3):
+                store.add(memory(f"You like extra thing {i}."))
+        first = self.provider.prefetch("anything about wrangler deploys")
+        self.assertIn("PersonaKit note:", first)
+        self.assertIn("/memories", first)
+        self.assertNotIn("PersonaKit note:", self.provider.prefetch("anything about wrangler deploys"))
+        marker = self.provider._nudge_file()
+        old = marker.stat().st_mtime - 2 * 24 * 3600
+        import os
+        os.utime(marker, (old, old))
+        self.assertIn("PersonaKit note:", self.provider.prefetch("anything about wrangler deploys"))
+
+    def test_no_nudge_when_few_wait(self):
+        self.assertNotIn("PersonaKit note:", self.provider.prefetch("deploy the website with wrangler"))
+        
 
 if __name__ == "__main__":
     unittest.main()

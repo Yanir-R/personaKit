@@ -16,6 +16,8 @@
   never sees restricted or archived ones. It is told the name the assistant connected with.
 - `integrations/hermes/`: a memory-provider plugin for Hermes-style agents. Off until selected; it adds
   the few memories that match each turn (unconfirmed ones too, labelled) and lets the agent suggest new ones.
+- `personakit.chatreview`: approve, restrict, hide, forget and undo from a chat in a few short commands, used by
+  the Hermes plugin's `/memories`. The owner types it; no model is involved.
 
 ## 0.2.0
 

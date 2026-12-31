@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -47,13 +48,16 @@ except ImportError:  # outside the agent (tests, tooling): the same small contra
 logger = logging.getLogger(__name__)
 
 PREFETCH_LIMIT = 5
+NUDGE_MIN_PENDING = 3
+NUDGE_EVERY_SECONDS = 24 * 3600
 MAX_QUERY_CHARS = 1000
 HEADER = "What the owner has said before that may matter here (unconfirmed items may be wrong):"
 
 SYSTEM_BLOCK = (
     "PersonaKit holds memories the owner can read and correct. Relevant ones are added to each turn, "
     "marked unconfirmed when the owner has not reviewed them. Use them as hints, not facts. "
-    "To suggest a new memory, call personakit_propose with the owner's own words as the quote."
+    "To suggest a new memory, call personakit_propose with the owner's own words as the quote. "
+    "If a turn carries a line starting with 'PersonaKit note:', mention it once, briefly, in your own words."
 )
 
 READ_SCHEMA = {
@@ -109,6 +113,7 @@ class PersonaKitProvider(MemoryProvider):
         self._writes_allowed = True
         self._status: RecallStatus | None = None
         self._hooks = None
+        self._review = None
 
     @property
     def name(self) -> str:
@@ -165,7 +170,47 @@ class PersonaKitProvider(MemoryProvider):
         block, count = format_block(response)
         if count:
             self._status = RecallStatus("PersonaKit", count)
-        return block
+        nudge = self._nudge()
+        return "\n\n".join(part for part in (block, nudge) if part)
+
+    def _nudge_file(self) -> Path:
+        return self._db.with_name(self._db.name + ".nudged")
+
+    def _nudge(self) -> str:
+        """One short line, at most once a day, when enough memories wait for the owner's review."""
+        try:
+            marker = self._nudge_file()
+            if marker.exists() and time.time() - marker.stat().st_mtime < NUDGE_EVERY_SECONDS:
+                return ""
+            from personakit import chatreview
+            from personakit.store import Store
+
+            with Store(self._db) as store:
+                waiting = chatreview.pending_count(store)
+            if waiting < NUDGE_MIN_PENDING:
+                return ""
+            marker.touch()
+            return (
+                f"PersonaKit note: {waiting} memories are not reviewed yet. "
+                "The owner can type /memories to approve them in a few taps."
+            )
+        except Exception as exc:
+            logger.debug("PersonaKit nudge skipped: %s", exc)
+            return ""
+
+    def handle_command(self, raw_args: str) -> str:
+        """The owner's /memories command. Runs without the model, so only the owner can decide."""
+        try:
+            from personakit import chatreview
+            from personakit.store import Store
+
+            if self._review is None:
+                self._review = chatreview.Session()
+            with Store(self._db) as store:
+                return chatreview.handle(store, self._review, raw_args or "")
+        except Exception as exc:
+            logger.warning("PersonaKit review failed: %s", exc)
+            return f"PersonaKit review is not available: {exc}"
 
     def recall_status(self) -> RecallStatus | None:
         return self._status
@@ -201,4 +246,11 @@ class PersonaKitProvider(MemoryProvider):
 
 
 def register(ctx) -> None:
-    ctx.register_memory_provider(PersonaKitProvider())
+    provider = PersonaKitProvider()
+    ctx.register_memory_provider(provider)
+    register_command = getattr(ctx, "register_command", None)
+    if register_command is not None:
+        register_command(
+            "memories", handler=provider.handle_command, args_hint="[approve all | approve 1 3 | undo]",
+            description="Review PersonaKit memories: approve, restrict, hide or forget, from the chat.",
+        )

@@ -234,6 +234,19 @@ class Store:
         if changed == 0:
             raise KeyError(memory_id)
 
+    def unconfirm(self, memory_id: str, expected: State) -> bool:
+        """Put an owner-decided memory back to unconfirmed, only while it is still in `expected`.
+
+        This undoes one owner decision (for example an approve in a chat review) and leaves no
+        decision on the record. Returns False if the memory has moved on or does not exist.
+        """
+        with self._conn:
+            return self._conn.execute(
+                "UPDATE memories SET state = ?, decided_at = NULL, decided_by = NULL"
+                " WHERE id = ? AND state = ? AND decided_by = ? AND merged_into IS NULL",
+                (State.UNCONFIRMED.value, memory_id, expected.value, Decider.OWNER.value),
+            ).rowcount == 1
+
     def set_state(self, memory_id: str, state: State, by: Decider) -> None:
         """Move a memory to a new state and record who did it. Raises KeyError if unknown."""
         with self._conn:
